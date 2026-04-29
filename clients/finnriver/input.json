@@ -1,0 +1,9 @@
+{
+  "name": "Finnriver Farm & Cidery",
+  "location": "Chimacum, WA",
+  "websiteUrl": "https://finnriver.com",
+  "businessType": "Farm cidery and taproom",
+  "tone": "warm, place-rooted, confident",
+  "sections": ["hero", "about", "reviews", "map", "hours", "contact"],
+  "styleKits": ["warm-editorial", "premium-minimal", "bold-poster"]
+}

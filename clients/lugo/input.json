@@ -1,0 +1,10 @@
+{
+  "name": "Lugo Cafe",
+  "location": "Altrincham, UK",
+  "websiteUrl": "https://lugocafe.com",
+  "businessType": "Coffee and cake shop",
+  "tone": "warm, place-rooted, confident",
+  "sections": ["hero", "about", "reviews", "map", "hours", "contact"],
+  "styleKits": ["playful-friendly", "craft-rustic", "modern-local"]
+}
+
