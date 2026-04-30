@@ -4,35 +4,33 @@ import type { KitSummary } from "@/lib/engine/kitSummaries.ts";
 
 interface Props {
   kits: KitSummary[];
-  selected: string[];
-  onChange: (selected: string[]) => void;
+  selected: string | null;
+  onChange: (selected: string) => void;
+  demoBaseUrl?: string;
 }
 
-export function KitPicker({ kits, selected, onChange }: Props) {
-  function toggle(id: string) {
-    if (selected.includes(id)) {
-      onChange(selected.filter((s) => s !== id));
-    } else {
-      if (selected.length >= 3) {
-        onChange([...selected.slice(1), id]);
-      } else {
-        onChange([...selected, id]);
-      }
-    }
-  }
-
+export function KitPicker({ kits, selected, onChange, demoBaseUrl }: Props) {
   return (
     <div className="kit-grid">
       {kits.map((kit) => {
-        const isSelected = selected.includes(kit.id);
-        const ordinal = isSelected ? selected.indexOf(kit.id) + 1 : null;
+        const isSelected = selected === kit.id;
+        const exampleUrl = demoBaseUrl
+          ? `${demoBaseUrl.replace(/\/$/, "")}/${kit.id}/index.html`
+          : null;
         return (
-          <button
-            type="button"
+          <div
             key={kit.id}
-            onClick={() => toggle(kit.id)}
             className={`kit-tile ${isSelected ? "is-selected" : ""}`}
+            role="button"
+            tabIndex={0}
             aria-pressed={isSelected}
+            onClick={() => onChange(kit.id)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onChange(kit.id);
+              }
+            }}
           >
             <div
               className="kit-preview"
@@ -49,13 +47,23 @@ export function KitPicker({ kits, selected, onChange }: Props) {
                 <span style={{ background: kit.accent }} />
                 {kit.surface ? <span style={{ background: kit.surface }} /> : null}
               </div>
-              {ordinal !== null ? <span className="kit-preview__ordinal">{ordinal}</span> : null}
             </div>
             <div className="kit-meta">
               <strong>{kit.label}</strong>
               <small>{kit.layoutShape.replace(/-/g, " ")}</small>
+              {exampleUrl ? (
+                <a
+                  href={exampleUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="kit-tile__example"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  View example →
+                </a>
+              ) : null}
             </div>
-          </button>
+          </div>
         );
       })}
     </div>

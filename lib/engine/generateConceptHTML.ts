@@ -105,7 +105,7 @@ Place data (use real values for reviews, hours, address, phone):
 ${JSON.stringify(placeContext, null, 2)}
 \`\`\`
 
-Asset catalog — pick by caption/subjectType/suggestedUses, not just filename. Reference paths are "../assets/<filename>" because all three concepts share one asset folder:
+Asset catalog — pick by caption/subjectType/suggestedUses, not just filename. Reference paths are "../assets/<filename>" (the assets folder lives one level above this concept's folder):
 \`\`\`json
 ${JSON.stringify(assetCatalog, null, 2)}
 \`\`\`
@@ -137,7 +137,7 @@ Hard rules (in addition to the system prompt):
 2. Do not write any inline style="..." attributes EXCEPT where the section template skeleton uses one (e.g., grid-row, grid-column overrides).
 3. Use only the CSS class names listed in cssClassesAvailable. If a class you want isn't there, use a simpler markup that the kit's existing classes cover.
 4. Use real values from placeContext for hours, address, phone, mapEmbedUrl, googleMapsUri, reviews. For reviews, never paraphrase: quote text verbatim, attribute the author, link to googleMapsUri.
-5. Reference assets as src="../assets/<filename>" (the assets folder is shared by all three concepts and lives one level above this concept's folder). Use only filenames from the asset catalog. Pick assets by their caption / subjectType / suggestedUses, not just filename. If no asset fits a slot, omit the figure rather than reusing one that doesn't match.
+5. Reference assets as src="../assets/<filename>" (the assets folder lives one level above this concept's folder). Use only filenames from the asset catalog. Pick assets by their caption / subjectType / suggestedUses, not just filename. If no asset fits a slot, omit the figure rather than reusing one that doesn't match.
 6. Honor every kit anti-pattern. Especially: no border-radius > 0, no box-shadow, no gradient, no Inter font (the CSS handles fonts — just don't add font-family overrides).
 7. The page should feel like a finished concept, not a wireframe. Use real, specific copy from the concept plan.
 ${

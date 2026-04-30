@@ -29,7 +29,7 @@ const Body = z.object({
   email: z.string().email().max(200),
   notes: z.string().max(2000).optional(),
   sections: z.array(SectionType).min(1),
-  styleKits: z.array(StyleKitId).length(3),
+  styleKit: StyleKitId,
   assets: z
     .array(
       z.object({
@@ -112,7 +112,7 @@ export async function POST(req: Request) {
       tone: parsed.tone,
       notes: parsed.notes,
       sections: parsed.sections,
-      styleKits: parsed.styleKits,
+      styleKits: [parsed.styleKit],
       status: "pending_payment",
       ipAddress: ip,
     });

@@ -3,8 +3,12 @@ import { randomUUID } from "node:crypto";
 import { inngest } from "./client.ts";
 import { db } from "@/lib/db/client.ts";
 import { projects, concepts, pipelineEvents } from "@/lib/db/schema.ts";
-import { putObject, getObjectBuffer } from "@/lib/r2.ts";
-import { sendProjectReady, sendProjectFailedRefund } from "@/lib/email.ts";
+import { putObject, getObjectBuffer, presignGet } from "@/lib/r2.ts";
+import {
+  sendProjectReady,
+  sendProjectFailedRefund,
+  sendAdminPicked,
+} from "@/lib/email.ts";
 import { refundSession } from "@/lib/stripe.ts";
 import { fetchGooglePlace } from "@/lib/engine/fetchGooglePlace.ts";
 import { normalizePlace } from "@/lib/engine/normalizeBusinessData.ts";
@@ -16,6 +20,7 @@ import { getStyleKit } from "@/lib/engine/styleKits/index.ts";
 import { validateHTML } from "@/lib/engine/validateOutput.ts";
 import { buildAssetIndex } from "@/lib/engine/buildAssetIndex.ts";
 import { captionAssetsForProject } from "@/lib/engine/captionAssetsForProject.ts";
+import { buildAndUploadBundle } from "@/lib/concepts/buildBundle.ts";
 import type {
   Brief,
   ConceptPlan,
@@ -58,13 +63,15 @@ export const generateConceptsFn = inngest.createFunction(
         return rows[0];
       });
 
+      const styleKit = ((project.styleKits as string[])[0] ?? "warm-editorial") as StyleKitId;
+
       const place = await step.run("fetch-place", async () => {
         await logEvent(projectId, "fetch-place", "started");
         const raw = await fetchGooglePlace({
           name: project.businessName,
           location: project.location,
           sections: project.sections as SourceData["client"]["sections"],
-          styleKits: project.styleKits as [StyleKitId, StyleKitId, StyleKitId],
+          styleKit,
         });
         const normalized = normalizePlace(raw);
         await logEvent(projectId, "fetch-place", "completed", normalized.name);
@@ -99,7 +106,7 @@ export const generateConceptsFn = inngest.createFunction(
           tone: project.tone ?? undefined,
           notes: project.notes ?? undefined,
           sections: project.sections as SourceData["client"]["sections"],
-          styleKits: project.styleKits as [StyleKitId, StyleKitId, StyleKitId],
+          styleKit,
         },
         place,
         assets,
@@ -113,7 +120,7 @@ export const generateConceptsFn = inngest.createFunction(
         return b;
       });
 
-      const plans = await step.run("concept-plans", async () => {
+      const plan = await step.run("concept-plans", async () => {
         await logEvent(projectId, "concept-plans", "started");
         const p = await generateConceptPlans(brief, source);
         await logEvent(projectId, "concept-plans", "completed");
@@ -126,31 +133,61 @@ export const generateConceptsFn = inngest.createFunction(
         await logEvent(projectId, "publish-assets", "completed");
       });
 
-      for (let i = 0; i < 3; i++) {
-        const ordinal = i + 1;
-        const stepId = `render-concept-${ordinal}`;
-        await step.run(stepId, async () => {
-          await logEvent(projectId, stepId, "started", plans.concepts[i].conceptName);
-          await renderAndUploadConcept(projectId, plans.concepts[i], brief, source, ordinal);
-          await logEvent(projectId, stepId, "completed");
-        });
-      }
+      const conceptId = await step.run("render-concept", async () => {
+        await logEvent(projectId, "render-concept", "started", plan.conceptName);
+        const id = await renderAndUploadConcept(projectId, plan, brief, source);
+        await logEvent(projectId, "render-concept", "completed");
+        return id;
+      });
+
+      await step.run("build-bundle", async () => {
+        await logEvent(projectId, "build-bundle", "started");
+        await createBundleForConcept(projectId, conceptId);
+        await logEvent(projectId, "build-bundle", "completed");
+      });
 
       await step.run("mark-ready-and-email", async () => {
         await logEvent(projectId, "mark-ready", "started");
         const updated = await db
           .update(projects)
-          .set({ status: "ready", readyAt: new Date() })
+          .set({
+            status: "picked",
+            readyAt: new Date(),
+            pickedAt: new Date(),
+            pickedConceptId: conceptId,
+          })
           .where(eq(projects.id, projectId))
           .returning();
-        if (updated[0]) {
+        const updatedProject = updated[0];
+
+        if (updatedProject) {
+          // Customer email — link to /result page.
           try {
-            await sendProjectReady(updated[0]);
+            await sendProjectReady(updatedProject);
           } catch (err) {
-            // Don't fail the pipeline because of email — the page link still works.
             await logEvent(
               projectId,
               "send-ready-email",
+              "failed",
+              (err as Error).message,
+            );
+          }
+
+          // Admin email — bundle download link.
+          try {
+            const conceptRow = await db
+              .select()
+              .from(concepts)
+              .where(eq(concepts.id, conceptId));
+            const concept = conceptRow[0];
+            if (concept?.bundleZipR2Key) {
+              const downloadUrl = await presignGet(concept.bundleZipR2Key, 60 * 60 * 24 * 7);
+              await sendAdminPicked(updatedProject, concept.ordinal, concept.kitId, downloadUrl);
+            }
+          } catch (err) {
+            await logEvent(
+              projectId,
+              "send-admin-email",
               "failed",
               (err as Error).message,
             );
@@ -159,7 +196,7 @@ export const generateConceptsFn = inngest.createFunction(
         await logEvent(projectId, "mark-ready", "completed");
       });
 
-      return { projectId, status: "ready" };
+      return { projectId, status: "picked" };
     } catch (err) {
       await handleTerminalFailure(projectId, err as Error);
       throw err;
@@ -174,10 +211,9 @@ async function renderAndUploadConcept(
   plan: ConceptPlan,
   brief: Brief,
   source: SourceData,
-  ordinal: number,
-): Promise<void> {
+): Promise<string> {
   const kit = getStyleKit(plan.styleKitId);
-  const slug = `concept-${ordinal}-${plan.styleKitId}`;
+  const slug = `concept-${plan.styleKitId}`;
 
   let innerHTML = await generateConceptHTML(plan, brief, source);
   const css = composeStyles(kit, plan);
@@ -189,7 +225,7 @@ async function renderAndUploadConcept(
   if (warnings.length > LEAK_THRESHOLD) {
     await logEvent(
       projectId,
-      `render-concept-${ordinal}-retry`,
+      `render-concept-retry`,
       "started",
       `${warnings.length} leaks: ${warnings.map((w) => w.rule).join(", ")}`,
     );
@@ -199,7 +235,7 @@ async function renderAndUploadConcept(
     warnings = validateHTML(fullHTML);
     await logEvent(
       projectId,
-      `render-concept-${ordinal}-retry`,
+      `render-concept-retry`,
       "completed",
       `${warnings.length} leaks remaining`,
     );
@@ -223,10 +259,11 @@ async function renderAndUploadConcept(
     }),
   ]);
 
+  const conceptId = randomUUID();
   await db.insert(concepts).values({
-    id: randomUUID(),
+    id: conceptId,
     projectId,
-    ordinal,
+    ordinal: 1,
     kitId: plan.styleKitId,
     conceptName: plan.conceptName,
     designIntent: plan.designIntent,
@@ -234,6 +271,24 @@ async function renderAndUploadConcept(
     cssR2Key: cssKey,
     validationWarnings: warnings,
   });
+  return conceptId;
+}
+
+async function createBundleForConcept(projectId: string, conceptId: string): Promise<void> {
+  const rows = await db.select().from(concepts).where(eq(concepts.id, conceptId));
+  const concept = rows[0];
+  if (!concept) return;
+  if (concept.bundleZipR2Key) return;
+
+  const bundleKey = `${projectId}/bundles/concept-${concept.ordinal}-${concept.kitId}.zip`;
+  await buildAndUploadBundle(projectId, {
+    htmlKey: concept.htmlR2Key,
+    cssKey: concept.cssR2Key,
+  }, bundleKey);
+  await db
+    .update(concepts)
+    .set({ bundleZipR2Key: bundleKey })
+    .where(eq(concepts.id, conceptId));
 }
 
 function wrapDocument(innerBody: string, brief: Brief, concept: ConceptPlan): string {

@@ -1,21 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { KitPicker } from "./KitPicker.tsx";
 import { SectionChips } from "./SectionChips.tsx";
 import { ImageDropzone, type DroppedImage } from "./ImageDropzone.tsx";
-import type { KitSummary } from "@/lib/engine/kitSummaries.ts";
 
 interface Props {
-  kits: KitSummary[];
+  styleKit: string;
+  kitLabel: string;
 }
 
-interface UploadResult {
-  filename: string;
-  r2Key: string;
-}
-
-export function Form({ kits }: Props) {
+export function Form({ styleKit, kitLabel }: Props) {
   const [businessName, setBusinessName] = useState("");
   const [location, setLocation] = useState("");
   const [businessType, setBusinessType] = useState("");
@@ -31,7 +25,6 @@ export function Form({ kits }: Props) {
     "hours",
     "contact",
   ]);
-  const [styleKits, setStyleKits] = useState<string[]>([]);
   const [files, setFiles] = useState<DroppedImage[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,8 +33,7 @@ export function Form({ kits }: Props) {
     businessName.trim().length > 1 &&
     location.trim().length > 1 &&
     /\S+@\S+\.\S+/.test(email) &&
-    sections.length > 0 &&
-    styleKits.length === 3;
+    sections.length > 0;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -62,7 +54,7 @@ export function Form({ kits }: Props) {
           email,
           notes: notes || undefined,
           sections,
-          styleKits,
+          styleKit,
           assets: files.map((f) => ({
             filename: f.file.name,
             contentType: f.file.type,
@@ -81,7 +73,6 @@ export function Form({ kits }: Props) {
         checkoutUrl: string;
       };
 
-      // Upload images in parallel via presigned URLs.
       if (files.length > 0) {
         const ordered = pairFilesToUploads(files, init.uploadUrls);
         await Promise.all(
@@ -97,9 +88,6 @@ export function Form({ kits }: Props) {
         );
       }
 
-      // Tell the server uploads are complete (so it can record asset rows).
-      // We POST the upload manifest here; checkout endpoint already created the
-      // asset rows by r2_key, so this just confirms.
       window.location.href = init.checkoutUrl;
     } catch (err) {
       setError((err as Error).message);
@@ -109,6 +97,13 @@ export function Form({ kits }: Props) {
 
   return (
     <form className="form" onSubmit={handleSubmit} noValidate>
+      <p className="form-kit-summary">
+        Building your <strong>{kitLabel}</strong> site.{" "}
+        <a href={`/start?kit=${styleKit}`} className="form-kit-summary__change">
+          Change template
+        </a>
+      </p>
+
       <section className="form-section">
         <h2>1. Tell us about the business</h2>
         <div className="field-grid">
@@ -172,17 +167,7 @@ export function Form({ kits }: Props) {
       </section>
 
       <section className="form-section">
-        <h2>3. Pick three creative directions</h2>
-        <p className="muted">
-          We'll generate one concept per direction. Each shape is structurally distinct, so the
-          three concepts won't look like variants of each other.
-        </p>
-        <KitPicker kits={kits} selected={styleKits} onChange={setStyleKits} />
-        <p className="muted small">{styleKits.length} of 3 selected</p>
-      </section>
-
-      <section className="form-section">
-        <h2>4. Drop in your photos &amp; logo</h2>
+        <h2>3. Drop in your photos &amp; logo</h2>
         <p className="muted">
           Optional but recommended. We'll auto-detect logos and pick the best photo for each
           section based on what's actually in it.
@@ -193,14 +178,14 @@ export function Form({ kits }: Props) {
       <section className="form-section submit-section">
         <div className="price-line">
           <span>One-time fee</span>
-          <strong>$19</strong>
+          <strong>$49</strong>
         </div>
         <button type="submit" disabled={!valid || submitting} className="primary">
-          {submitting ? "Starting checkout…" : "Pay & generate concepts →"}
+          {submitting ? "Starting checkout…" : "Pay & build my website →"}
         </button>
         {!valid ? (
           <p className="muted small">
-            {summarizeMissing({ businessName, location, email, sections, styleKits })}
+            {summarizeMissing({ businessName, location, email, sections })}
           </p>
         ) : null}
         {error ? <p className="form-error">{error}</p> : null}
@@ -241,14 +226,12 @@ function summarizeMissing(args: {
   location: string;
   email: string;
   sections: string[];
-  styleKits: string[];
 }): string {
   const missing: string[] = [];
   if (args.businessName.trim().length < 2) missing.push("business name");
   if (args.location.trim().length < 2) missing.push("location");
   if (!/\S+@\S+\.\S+/.test(args.email)) missing.push("a valid email");
   if (args.sections.length === 0) missing.push("at least one section");
-  if (args.styleKits.length !== 3) missing.push(`${3 - args.styleKits.length} more direction${3 - args.styleKits.length === 1 ? "" : "s"}`);
   return `Still need ${missing.join(", ")}.`;
 }
 
@@ -256,7 +239,5 @@ function pairFilesToUploads(
   files: DroppedImage[],
   uploadUrls: { filename: string; r2Key: string; uploadUrl: string }[],
 ): { file: File; uploadUrl: string }[] {
-  // The checkout endpoint creates one upload URL per asset, in the same order as
-  // assetCount; we pair by index since filenames could collide.
   return files.map((f, i) => ({ file: f.file, uploadUrl: uploadUrls[i].uploadUrl }));
 }

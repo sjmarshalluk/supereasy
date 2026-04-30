@@ -33,7 +33,7 @@ export async function createCheckoutSession({
     client_reference_id: projectId,
     metadata: { projectId, token },
     success_url: `${appUrl}/p/${token}?paid=1`,
-    cancel_url: `${appUrl}/?canceled=1`,
+    cancel_url: `${appUrl}/start?canceled=1`,
     allow_promotion_codes: true,
   });
 

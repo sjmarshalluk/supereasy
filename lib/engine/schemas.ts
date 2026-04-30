@@ -43,7 +43,7 @@ export const ClientInput = z.object({
   businessType: z.string().optional(),
   tone: z.string().optional(),
   sections: z.array(SectionType).min(1),
-  styleKits: z.array(StyleKitId).length(3),
+  styleKit: StyleKitId,
   notes: z.string().optional(),
 });
 export type ClientInput = z.infer<typeof ClientInput>;
@@ -144,10 +144,6 @@ export const ConceptPlan = z.object({
 });
 export type ConceptPlan = z.infer<typeof ConceptPlan>;
 
-export const ConceptPlans = z.object({
-  concepts: z.array(ConceptPlan).length(3),
-});
-export type ConceptPlans = z.infer<typeof ConceptPlans>;
 
 export const Typography = z.object({
   headlineStack: z.string(),

@@ -22,11 +22,10 @@ const STEP_LABELS: Record<string, string> = {
   "build-asset-index": "Reading your photos",
   "caption-assets": "Studying each photo",
   brief: "Writing your brand brief",
-  "concept-plans": "Sketching three directions",
+  "concept-plans": "Designing your website",
   "publish-assets": "Preparing assets",
-  "render-concept-1": "Building concept 1",
-  "render-concept-2": "Building concept 2",
-  "render-concept-3": "Building concept 3",
+  "render-concept": "Building your website",
+  "build-bundle": "Packaging the files",
   "mark-ready": "Wrapping up",
 };
 const ORDER = Object.keys(STEP_LABELS);
@@ -52,12 +51,8 @@ export function StatusPoller({ token, initialStatus }: Props) {
         const json = (await res.json()) as StatusResponse;
         if (cancelled) return;
         setData(json);
-        if (json.status === "ready") {
-          router.replace(`/p/${token}/concepts`);
-          return;
-        }
-        if (json.status === "picked") {
-          router.replace(`/p/${token}/picked`);
+        if (json.status === "ready" || json.status === "picked") {
+          router.replace(`/p/${token}/result`);
           return;
         }
         timer = setTimeout(poll, 2500);

@@ -21,21 +21,22 @@ export default async function StatusPage({ params }: Props) {
   const project = rows[0];
   if (!project) return notFound();
 
-  if (project.status === "ready") redirect(`/p/${token}/concepts`);
-  if (project.status === "picked") redirect(`/p/${token}/picked`);
+  if (project.status === "ready" || project.status === "picked") {
+    redirect(`/p/${token}/result`);
+  }
 
   return (
     <main className="status-page">
       <p className="eyebrow">{project.businessName}</p>
       <h1>
-        We're building your three concepts.
+        We're building your website.
         <br />
-        <span className="muted">This usually takes about three minutes.</span>
+        <span className="muted">This usually takes about five minutes.</span>
       </h1>
       <StatusPoller token={token} initialStatus={project.status} />
       <p className="status-note">
         Feel free to close this page — we'll email <strong>{project.email}</strong> when your
-        concepts are ready.
+        website is ready.
       </p>
     </main>
   );

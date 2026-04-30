@@ -61,33 +61,30 @@ export async function runPipeline(opts: PipelineOptions): Promise<void> {
   await writeJSON(path.join(outputDir, "brief.json"), brief);
   log(`    positioning: "${brief.positioning}"`);
 
-  log("→ Generating concept plans (3)");
-  const { concepts } = await generateConceptPlans(brief, source);
-  await writeJSON(path.join(outputDir, "concepts.json"), { concepts });
-  for (const c of concepts) log(`    · ${c.conceptName} (${c.styleKitId})`);
+  log("→ Generating concept plan");
+  const concept = await generateConceptPlans(brief, source);
+  await writeJSON(path.join(outputDir, "concept.json"), concept);
+  log(`    · ${concept.conceptName} (${concept.styleKitId})`);
 
-  log("→ Rendering HTML for each concept");
-  for (let i = 0; i < concepts.length; i++) {
-    const concept = concepts[i];
-    const slug = `concept-${i + 1}-${concept.styleKitId}`;
-    const conceptDir = path.join(outputDir, slug);
-    await fs.mkdir(conceptDir, { recursive: true });
+  log("→ Rendering HTML");
+  const slug = `concept-${concept.styleKitId}`;
+  const conceptDir = path.join(outputDir, slug);
+  await fs.mkdir(conceptDir, { recursive: true });
 
-    log(`  → ${slug}`);
-    const innerHTML = await generateConceptHTML(concept, brief, source);
-    const css = composeStyles(getStyleKit(concept.styleKitId), concept);
-    const fullHTML = wrapDocument(innerHTML, brief, concept);
+  log(`  → ${slug}`);
+  const innerHTML = await generateConceptHTML(concept, brief, source);
+  const css = composeStyles(getStyleKit(concept.styleKitId), concept);
+  const fullHTML = wrapDocument(innerHTML, brief, concept);
 
-    await fs.writeFile(path.join(conceptDir, "index.html"), fullHTML);
-    await fs.writeFile(path.join(conceptDir, "styles.css"), css);
+  await fs.writeFile(path.join(conceptDir, "index.html"), fullHTML);
+  await fs.writeFile(path.join(conceptDir, "styles.css"), css);
 
-    const warnings = validateHTML(fullHTML);
-    reportWarnings(slug, warnings);
-  }
+  const warnings = validateHTML(fullHTML);
+  reportWarnings(slug, warnings);
 
   log("\n✓ Done.");
   log(`  Output: ${path.relative(rootDir, outputDir)}`);
-  log(`  Open: open ${path.relative(rootDir, path.join(outputDir, `concept-1-${concepts[0].styleKitId}`, "index.html"))}`);
+  log(`  Open: open ${path.relative(rootDir, path.join(outputDir, slug, "index.html"))}`);
 }
 
 async function loadClientInput(clientDir: string) {
